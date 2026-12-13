@@ -451,7 +451,7 @@ finish_indexed_assignment:
             asgn_hot = 0;
             while (*ptr != OP_PUSH_TEMP) {
                 if (ptr == hot_byte)    /* it's our assignment expression */
-                    hot_node = expr_stack[top_expr_stack];
+                    hot_node = expr_stack[top_expr_stack - 1];
                 ptr++;
             }
             ptr++;
