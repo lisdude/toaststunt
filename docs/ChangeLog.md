@@ -1,6 +1,18 @@
 # ToastStunt ChangeLog
 ## 2.8.1 (In Progress)
+### New Features
+- `frandom()` takes an optional third argument giving the number of decimal places (0-15) to round the result to.
+
+### Changes
+- `random()` and `frandom()` now use a 64-bit Mersenne Twister with fuller seeding. `frandom()` previously drew from the unseeded `rand()` instead of the seeded generator.
+
 ### Bug Fixes
+- Fixed various crashes with ranged map assignments.
+- Fixed server panics and incorrect line numbers in tracebacks for some errors raised inside catch expressions or assignments.
+- Fixed stack overflows when freeing, or measuring the size of, deeply nested lists and maps.
+- Fixed error values being written to the database with 32 bits of garbage. Existing databases still load.
+- Fixed memory leaks in `pcre_match()` and `pcre_replace()`.
+- Fixed `pcre_replace()` returning uninitialized bytes for `` $` `` and `$'` references.
 - Fixed negative integer powers of -1 returning the wrong sign.
 - Fixed + on lists ignoring max_list_value_bytes.
 - Fixed a crash when using a list or string range with indices larger than 32 bits.
