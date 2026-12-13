@@ -1,5 +1,5 @@
 # ToastStunt ChangeLog
-## 2.8.1 (In Progress)
+## 2.8.1 (Dec 13, 2026)
 ### New Features
 - `frandom()` takes an optional third argument giving the number of decimal places (0-15) to round the result to.
 
