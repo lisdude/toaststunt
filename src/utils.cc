@@ -504,6 +504,10 @@ compare(Var lhs, Var rhs, int case_matters)
             }
             case TYPE_BOOL:
                 return (int)lhs.v.truth - (int)rhs.v.truth;
+            /* `^' and `$' on an empty map yield `none', so ranges over an
+             * empty map compare two of them. */
+            case TYPE_NONE:
+                return 0;
             default:
                 panic_moo("COMPARE: Invalid value type");
         }

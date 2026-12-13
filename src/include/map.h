@@ -35,6 +35,13 @@ extern Var new_map(void);
 extern void destroy_map(Var map);
 extern Var map_dup(Var map);
 
+/* Whether `key' may be stored in a map.  `none' and `clear' are used
+ * as boundary markers by the map code, and collections (other than
+ * anonymous objects) cannot be compared.  mapinsert() panics on any
+ * other key, so callers acting on user input must check this first.
+ */
+extern bool is_valid_map_key(Var key);
+
 extern Var mapinsert(Var map, Var key, Var value);
 extern const rbnode *maplookup(Var map, Var key, Var *value, int case_matters);
 extern const rbnode *mapstrlookup(Var map, const char *key, Var *value, int case_matters);

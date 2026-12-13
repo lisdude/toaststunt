@@ -1100,7 +1100,13 @@ do_test:
                 key = POP(); /* any except list or map */
                 value = POP(); /* any */
                 map = POP(); /* should be map */
-                if (map.type != TYPE_MAP || (key.is_collection() && TYPE_ANON != key.type)) {
+                if (map.type == TYPE_MAP && key.is_none()) {
+                    /* `^' or `$' on an empty map */
+                    free_var(key);
+                    free_var(value);
+                    free_var(map);
+                    PUSH_ERROR(E_RANGE);
+                } else if (map.type != TYPE_MAP || !is_valid_map_key(key)) {
                     free_var(key);
                     free_var(value);
                     free_var(map);
@@ -1219,13 +1225,14 @@ do_test:
                             list.type != TYPE_MAP)
                             || ((list.type == TYPE_LIST || list.type == TYPE_STR) &&
                                 index.type != TYPE_INT)
-                            || (list.type == TYPE_MAP && (index.is_collection() && TYPE_ANON != index.type))
+                            || (list.type == TYPE_MAP && !index.is_none() && !is_valid_map_key(index))
                             || (list.type == TYPE_STR && value.type != TYPE_STR)) {
                         free_var(value);
                         free_var(index);
                         free_var(list);
                         PUSH_ERROR(E_TYPE);
-                    } else if ((list.type == TYPE_LIST
+                    } else if ((list.type == TYPE_MAP && index.is_none())   /* `^' or `$' on an empty map */
+                               || (list.type == TYPE_LIST
                                 && (index.v.num < 1 || index.v.num > list.v.list[0].v.num /* size */))
                                || (list.type == TYPE_STR
                                    && (index.v.num < 1 || index.v.num > (int) memo_strlen(list.v.str)))) {

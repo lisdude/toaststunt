@@ -692,6 +692,13 @@ map_shallow_bytes(rbtree *tree, std::vector<Var> &kids)
     return size;
 }
 
+bool
+is_valid_map_key(Var key)
+{
+    return key.type != TYPE_NONE && key.type != TYPE_CLEAR
+           && (!key.is_collection() || key.type == TYPE_ANON);
+}
+
 Var
 mapinsert(Var map, Var key, Var value)
 {   /* consumes `map', `key', `value' */
@@ -700,8 +707,7 @@ mapinsert(Var map, Var key, Var value)
      * boundary conditions in the looping logic), and keys that are
      * collections (for which `compare' does not currently work).
      */
-    if (key.type == TYPE_NONE || key.type == TYPE_CLEAR
-            || (key.is_collection() && TYPE_ANON != key.type))
+    if (!is_valid_map_key(key))
         panic_moo("MAPINSERT: invalid key");
 
     Var _new = map;
