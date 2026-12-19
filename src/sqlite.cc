@@ -391,7 +391,7 @@ static void sqlite_execute_thread_callback(Var args, Var *r, void *extra_data)
                 sqlite3_bind_text(stmt, x, args.v.list[3].v.list[x].v.str, -1, nullptr);
                 break;
             case TYPE_INT:
-                sqlite3_bind_int(stmt, x, args.v.list[3].v.list[x].v.num);
+                sqlite3_bind_int64(stmt, x, args.v.list[3].v.list[x].v.num);
                 break;
             case TYPE_FLOAT:
                 sqlite3_bind_double(stmt, x, args.v.list[3].v.list[x].v.fnum);
