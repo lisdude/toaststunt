@@ -236,19 +236,24 @@ bf_move_write(void *vdata)
     struct bf_move_data *data = (bf_move_data *)vdata;
 
     dbio_printf("bf_move data: what = %" PRIdN ", where = %" PRIdN ", position = %" PRIdN "\n",
-                data->what, data->where, data->position);
+                data->what, data->where, (Num) data->position);
 }
 
 static void *
 bf_move_read()
 {
-    struct bf_move_data *data = (bf_move_data *)alloc_data(sizeof(*data));
+    Objid what, where;
+    Num position;
 
-    if (dbio_scanf("bf_move data: what = %" PRIdN ", where = %" PRIdN ", position = %" PRIdN "\n",
-                   &data->what, &data->where, &data->position) == 3)
-        return data;
-    else
+    if (dbio_scanf("bf_move data: what = %" SCNdN ", where = %" SCNdN ", position = %" SCNdN "\n",
+                   &what, &where, &position) != 3)
         return nullptr;
+
+    struct bf_move_data *data = (bf_move_data *)alloc_data(sizeof(*data));
+    data->what = what;
+    data->where = where;
+    data->position = position;
+    return data;
 }
 
 static package
