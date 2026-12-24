@@ -52,7 +52,7 @@ uint16_t shutdown_complete = false;
 static bool can_create_thread()
 {
     // Make sure we don't overrun the background thread limit.
-    if (background_process_table.size() > server_int_option("max_background_threads", MAX_BACKGROUND_THREADS))
+    if (background_process_table.size() >= server_int_option("max_background_threads", MAX_BACKGROUND_THREADS))
         return false;
     else
         return true;
