@@ -929,6 +929,11 @@ bf_distance(Var arglist, Byte next, void *vdata, Objid progr)
 static package
 bf_relative_heading(Var arglist, Byte next, void *vdata, Objid progr)
 {
+    if (arglist.v.list[1].v.list[0].v.num < 3 || arglist.v.list[2].v.list[0].v.num < 3) {
+        free_var(arglist);
+        return make_error_pack(E_INVARG);
+    }
+
     if (arglist.v.list[1].v.list[1].type != TYPE_FLOAT || arglist.v.list[1].v.list[2].type != TYPE_FLOAT || arglist.v.list[1].v.list[3].type != TYPE_FLOAT || arglist.v.list[2].v.list[1].type != TYPE_FLOAT || arglist.v.list[2].v.list[2].type != TYPE_FLOAT || arglist.v.list[2].v.list[3].type != TYPE_FLOAT) {
         free_var(arglist);
         return make_error_pack(E_TYPE);
