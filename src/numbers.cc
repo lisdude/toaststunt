@@ -900,6 +900,12 @@ bf_distance(Var arglist, Byte next, void *vdata, Objid progr)
     int count;
 
     const Num list_length = arglist.v.list[1].v.list[0].v.num;
+    if (arglist.v.list[2].v.list[0].v.num != list_length)
+    {
+        free_var(arglist);
+        return make_error_pack(E_INVARG);
+    }
+
     for (count = 1; count <= list_length; count++)
     {
         if ((arglist.v.list[1].v.list[count].type != TYPE_INT && arglist.v.list[1].v.list[count].type != TYPE_FLOAT) || (arglist.v.list[2].v.list[count].type != TYPE_INT && arglist.v.list[2].v.list[count].type != TYPE_FLOAT))
