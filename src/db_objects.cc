@@ -369,13 +369,16 @@ db_destroy_object(Objid oid)
     objects[oid] = nullptr;
 }
 
+/* Anonymous objects are identified in a database file by a number that is only
+ * meaningful within that file. These convert to and from that number.
+ */
 Var
-db_read_anonymous()
+db_anonymous_from_id(Objid id)
 {
     Var r;
-    int oid;
+    int oid = id;
 
-    if ((oid = dbio_read_num()) == NOTHING) {
+    if (oid == NOTHING) {
         r.type = TYPE_ANON;
         r.v.anon = nullptr;
     } else if (max_objects && (oid < max_objects && objects[oid])) {
@@ -401,8 +404,14 @@ db_read_anonymous()
     return r;
 }
 
-void
-db_write_anonymous(Var v)
+Var
+db_read_anonymous()
+{
+    return db_anonymous_from_id(dbio_read_num());
+}
+
+Objid
+db_anonymous_to_id(Var v)
 {
     Objid oid;
     Object *o = (Object *)v.v.anon;
@@ -418,7 +427,13 @@ db_write_anonymous(Var v)
         num_objects++;
     }
 
-    dbio_write_num(oid);
+    return oid;
+}
+
+void
+db_write_anonymous(Var v)
+{
+    dbio_write_num(db_anonymous_to_id(v));
 }
 
 Object *

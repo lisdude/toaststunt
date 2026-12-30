@@ -109,6 +109,8 @@ extern void db_priv_affected_callable_verb_lookup(void);
 
 extern Var db_read_anonymous();
 extern void db_write_anonymous(Var);
+extern Var db_anonymous_from_id(Objid);
+extern Objid db_anonymous_to_id(Var);
 
 extern Objid dbpriv_object_owner(Object *);
 extern void dbpriv_set_object_owner(Object *, Objid owner);

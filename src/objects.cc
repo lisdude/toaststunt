@@ -547,10 +547,30 @@ bf_recreate(Var arglist, Byte next, void *vdata, Objid progr)
     }
 }
 
+/* The saved state of a suspended create() or recycle() is a single number.
+ * Permanent objects use their object number. Anonymous objects don't have one,
+ * so they use the number identifying them in the database file, mapped to
+ * ANON_STATE_BASE and below. Servers that predate this read that as an invalid
+ * object rather than failing to load the database.
+ */
+#define ANON_STATE_BASE -1000
+
+static Objid
+object_to_state(Var obj)
+{
+    return obj.type == TYPE_ANON ? ANON_STATE_BASE - (db_anonymous_to_id(obj) + 1) : obj.v.obj;
+}
+
+static Var
+object_from_state(Objid state)
+{
+    return state <= ANON_STATE_BASE ? db_anonymous_from_id(ANON_STATE_BASE - state - 1) : Var::new_obj(state);
+}
+
 static void
 bf_create_write(void *vdata)
 {
-    dbio_printf("bf_create data: oid = %" PRIdN "\n", ((Var *) vdata)->v.obj);
+    dbio_printf("bf_create data: oid = %" PRIdN "\n", object_to_state(*(Var *) vdata));
 }
 
 static void *
@@ -562,7 +582,7 @@ bf_create_read(void)
         return nullptr;
 
     Var *data = (Var *)alloc_data(sizeof(Var));
-    *data = Var::new_obj(oid);
+    *data = object_from_state(oid);
     return data;
 }
 
@@ -970,7 +990,7 @@ bf_recycle_write(void *vdata)
 {
     Var *data = (Var *)vdata;
 
-    dbio_printf("bf_recycle data: oid = %" PRIdN ", cont = 0\n", data->v.obj);
+    dbio_printf("bf_recycle data: oid = %" PRIdN ", cont = 0\n", object_to_state(*data));
 }
 
 static void *
@@ -990,7 +1010,7 @@ bf_recycle_read(void)
         return nullptr;
 
     Var *data = (Var *)alloc_data(sizeof(Var));
-    *data = Var::new_obj(oid);
+    *data = object_from_state(oid);
     return data;
 }
 
