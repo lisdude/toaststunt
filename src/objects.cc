@@ -236,19 +236,24 @@ bf_move_write(void *vdata)
     struct bf_move_data *data = (bf_move_data *)vdata;
 
     dbio_printf("bf_move data: what = %" PRIdN ", where = %" PRIdN ", position = %" PRIdN "\n",
-                data->what, data->where, data->position);
+                data->what, data->where, (Num) data->position);
 }
 
 static void *
 bf_move_read()
 {
-    struct bf_move_data *data = (bf_move_data *)alloc_data(sizeof(*data));
+    Objid what, where;
+    Num position;
 
-    if (dbio_scanf("bf_move data: what = %" PRIdN ", where = %" PRIdN ", position = %" PRIdN "\n",
-                   &data->what, &data->where, &data->position) == 3)
-        return data;
-    else
+    if (dbio_scanf("bf_move data: what = %" SCNdN ", where = %" SCNdN ", position = %" SCNdN "\n",
+                   &what, &where, &position) != 3)
         return nullptr;
+
+    struct bf_move_data *data = (bf_move_data *)alloc_data(sizeof(*data));
+    data->what = what;
+    data->where = where;
+    data->position = position;
+    return data;
 }
 
 static package
@@ -545,18 +550,20 @@ bf_recreate(Var arglist, Byte next, void *vdata, Objid progr)
 static void
 bf_create_write(void *vdata)
 {
-    dbio_printf("bf_create data: oid = %" PRIdN "\n", *((Objid *) vdata));
+    dbio_printf("bf_create data: oid = %" PRIdN "\n", ((Var *) vdata)->v.obj);
 }
 
 static void *
 bf_create_read(void)
 {
-    Objid *data = (Objid *)alloc_data(sizeof(Objid));
+    Objid oid;
 
-    if (dbio_scanf("bf_create data: oid = %" PRIdN "\n", data) == 1)
-        return data;
-    else
+    if (dbio_scanf("bf_create data: oid = %" SCNdN "\n", &oid) != 1)
         return nullptr;
+
+    Var *data = (Var *)alloc_data(sizeof(Var));
+    *data = Var::new_obj(oid);
+    return data;
 }
 
 static package
@@ -961,16 +968,16 @@ moving_contents:
 static void
 bf_recycle_write(void *vdata)
 {
-    Objid *data = (Objid *)vdata;
+    Var *data = (Var *)vdata;
 
-    dbio_printf("bf_recycle data: oid = %" PRIdN ", cont = 0\n", *data);
+    dbio_printf("bf_recycle data: oid = %" PRIdN ", cont = 0\n", data->v.obj);
 }
 
 static void *
 bf_recycle_read(void)
 {
-    Objid *data = (Objid *)alloc_data(sizeof(*data));
-    int dummy;
+    Objid oid;
+    Num dummy;
 
     /* I use a `dummy' variable here and elsewhere instead of the `*'
      * assignment-suppression syntax of `scanf' because it allows more
@@ -978,11 +985,13 @@ bf_recycle_read(void)
      * suppressed assignments are not counted in determining the returned value
      * of `scanf'...
      */
-    if (dbio_scanf("bf_recycle data: oid = %" PRIdN ", cont = %" PRIdN "\n",
-                   data, &dummy) == 2)
-        return data;
-    else
+    if (dbio_scanf("bf_recycle data: oid = %" SCNdN ", cont = %" SCNdN "\n",
+                   &oid, &dummy) != 2)
         return nullptr;
+
+    Var *data = (Var *)alloc_data(sizeof(Var));
+    *data = Var::new_obj(oid);
+    return data;
 }
 
 static package
