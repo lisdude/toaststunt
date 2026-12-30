@@ -502,8 +502,8 @@ static void sqlite_query_thread_callback(Var args, Var *r, void *extra_data)
         sqlite3_free(err_msg);
     } else {
         *r = var_dup(thread_handle->last_result);
-        free_var(thread_handle->last_result);
     }
+    free_var(thread_handle->last_result);
     myfree(thread_handle, M_STRUCT);
 }
 
