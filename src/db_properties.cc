@@ -550,7 +550,7 @@ db_find_property(Var obj, const char *name, Var *value)
 
     h.built_in = BP_NONE;
 
-    Var ancestor, ancestors = db_ancestors(obj, false);
+    Var ancestor, ancestors;
 
     Proplist *props = &(o->propdefs);
     Propdef *defs = props->l;
@@ -562,13 +562,14 @@ db_find_property(Var obj, const char *name, Var *value)
         if (defs[i].hash == hash && !strcasecmp(defs[i].name, name)) {
             h.definer = o;
             h.ptr = o->propval + n;
-            goto done;
+            goto found;
         }
     }
 
     Object *t;
     int ai, ac;
 
+    ancestors = db_ancestors(obj, false);
     FOR_EACH(ancestor, ancestors, ai, ac) {
         if (!is_valid(ancestor))
             continue;
@@ -583,18 +584,18 @@ db_find_property(Var obj, const char *name, Var *value)
             if (defs[i].hash == hash && !strcasecmp(defs[i].name, name)) {
                 h.definer = t;
                 h.ptr = o->propval + n;
-                goto done;
+                goto done_with_ancestors;
             }
         }
     }
 
-done:
-
+done_with_ancestors:
     free_var(ancestors);
 
     if (!h.ptr)
         return h;
 
+found:
     if (value) {
         Pval *prop = (Pval *)h.ptr;
 
