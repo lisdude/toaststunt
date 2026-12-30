@@ -301,47 +301,50 @@ db_delete_verb(db_verb_handle vh)
     myfree(v, M_VERBDEF);
 }
 
+static Verbdef *
+find_local_command_verb(Object *o, const char *verb,
+                        db_arg_spec dobj, unsigned prep, db_arg_spec iobj)
+{
+    for (Verbdef *v = o->verbdefs; v; v = v->next) {
+        db_arg_spec vdobj = (db_arg_spec)((v->perms >> DOBJSHIFT) & OBJMASK);
+        db_arg_spec viobj = (db_arg_spec)((v->perms >> IOBJSHIFT) & OBJMASK);
+
+        if (verbcasecmp(v->name, verb)
+                && (vdobj == ASPEC_ANY || vdobj == dobj)
+                && (v->prep == PREP_ANY || v->prep == prep)
+                && (viobj == ASPEC_ANY || viobj == iobj))
+            return v;
+    }
+    return nullptr;
+}
+
 db_verb_handle
 db_find_command_verb(Objid oid, const char *verb,
                      db_arg_spec dobj, unsigned prep, db_arg_spec iobj)
 {
-    Object *o;
-    Verbdef *v;
     static handle h;
-    db_verb_handle vh;
+    Object *o = dbpriv_find_object(oid);
+    Verbdef *v = find_local_command_verb(o, verb, dobj, prep, iobj);
 
-    Var ancestors;
-    Var ancestor;
-    int i, c;
+    if (!v) {
+        Var ancestor, ancestors = db_ancestors(Var::new_obj(oid), false);
+        int i, c;
 
-    ancestors = db_ancestors(Var::new_obj(oid), true);
-
-    FOR_EACH(ancestor, ancestors, i, c) {
-        o = dbpriv_find_object(ancestor.v.obj);
-        for (v = o->verbdefs; v; v = v->next) {
-            db_arg_spec vdobj = (db_arg_spec)((v->perms >> DOBJSHIFT) & OBJMASK);
-            db_arg_spec viobj = (db_arg_spec)((v->perms >> IOBJSHIFT) & OBJMASK);
-
-            if (verbcasecmp(v->name, verb)
-                    && (vdobj == ASPEC_ANY || vdobj == dobj)
-                    && (v->prep == PREP_ANY || v->prep == prep)
-                    && (viobj == ASPEC_ANY || viobj == iobj)) {
-                h.definer = o;
-                h.verbdef = v;
-                vh.ptr = &h;
-
-                free_var(ancestors);
-
-                return vh;
-            }
+        FOR_EACH(ancestor, ancestors, i, c) {
+            o = dbpriv_find_object(ancestor.v.obj);
+            v = find_local_command_verb(o, verb, dobj, prep, iobj);
+            if (v)
+                break;
         }
+        free_var(ancestors);
     }
 
-    free_var(ancestors);
+    if (!v)
+        return {nullptr};
 
-    vh.ptr = nullptr;
-
-    return vh;
+    h.definer = o;
+    h.verbdef = v;
+    return {&h};
 }
 
 #ifdef VERB_CACHE
