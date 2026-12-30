@@ -1656,15 +1656,25 @@ run_ready_tasks(void)
             if (tq->reading && is_out_of_input(tq)) {
                 Var v;
 
+                v.type = TYPE_ERR;
+                v.v.err = E_INVARG;
+                if (tq->parsing) {
+                    /* A length of zero tells the parser that the connection
+                     * has closed, which is what ends a response that has
+                     * neither a Content-Length nor a chunked body.
+                     */
+                    http_parser_execute(&tq->parsing_state->parser, &settings, "", 0);
+                    if (tq->parsing_state->status == DONE)
+                        v = var_ref(tq->parsing_state->result);
+                }
                 tq->reading = 0;
                 tq->parsing = 0;
                 if (tq->parsing_state != nullptr)
                     reset_http_parsing_state(tq->parsing_state);
                 current_task_id = tq->reading_vm->task_id;
                 current_local = var_ref(tq->reading_vm->local);
-                v.type = TYPE_ERR;
-                v.v.err = E_INVARG;
                 resume_from_previous_vm(tq->reading_vm, v);
+                free_var(v);
                 current_task_id = -1;
                 free_var(current_local);
                 did_one = 1;
