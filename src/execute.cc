@@ -4041,10 +4041,14 @@ check_pc_validity(Program * prog, int which_vector, unsigned pc)
                      : &prog->fork_vectors[which_vector]);
 
     /* Current insn must be call to verb or built-in function like eval(),
-     * move(), pass(), or suspend().
+     * move(), pass(), or suspend(), or an index operation, which calls
+     * :_index or :_set_index when its operand is a waif.
      */
     return (pc < bc->size
             && (bc->vector[pc - 1] == OP_CALL_VERB
+                || bc->vector[pc - 1] == OP_REF
+                || bc->vector[pc - 1] == OP_PUSH_REF
+                || bc->vector[pc - 1] == OP_INDEXSET
                 || bc->vector[pc - 2] == OP_BI_FUNC_CALL));
 }
 
