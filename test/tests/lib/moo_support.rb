@@ -429,8 +429,9 @@ module MooSupport
 
   ### Operations on Properties
 
-  def properties(object)
-    simplify command %Q|; return properties(#{obj_ref(object)});|
+  def properties(object, options = nil)
+    extra = options.nil? ? '' : ", #{value_ref(options)}"
+    simplify command %Q|; return properties(#{obj_ref(object)}#{extra});|
   end
 
   def add_property(object, property, value, property_info)

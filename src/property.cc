@@ -15,9 +15,14 @@
     Pavel@Xerox.Com
  *****************************************************************************/
 
+#include <algorithm>
+#include <string.h>
+#include <vector>
+
 #include "db.h"
 #include "functions.h"
 #include "list.h"
+#include "map.h"
 #include "storage.h"
 #include "utils.h"
 
@@ -38,27 +43,162 @@ add_to_list(void *data, const char *prop_name)
     return 0;
 }
 
+/* Filter strings borrow storage from arglist until enumeration finishes. */
+struct name_pattern {
+    const char *prefix = nullptr;
+    const char *suffix = nullptr;
+    const char *contains = nullptr;
+
+    bool specified() const {
+        return prefix || suffix || contains;
+    }
+};
+
+struct property_filter {
+    name_pattern include, exclude;
+    bool has_exact = false;
+    bool sensitive = false;
+    Num limit = -1;
+    std::vector<const char *> exact, excluded, matches;
+};
+
+struct name_less {
+    bool sensitive;
+
+    bool operator()(const char *a, const char *b) const {
+        return (sensitive ? strcmp(a, b) : strcasecmp(a, b)) < 0;
+    }
+};
+
+static int
+parse_property_option(Var key, Var value, void *data, int first)
+{
+    auto &f = *static_cast<property_filter *>(data);
+    if (key.type != TYPE_STR)
+        return E_TYPE;
+    const char *option = key.v.str;
+
+    if (!strcasecmp(option, "limit")) {
+        if (value.type != TYPE_INT)
+            return E_TYPE;
+        if (value.v.num < 0)
+            return E_INVARG;
+        f.limit = value.v.num;
+    } else if (!strcasecmp(option, "case_sensitive")) {
+        if (value.type != TYPE_INT && value.type != TYPE_BOOL)
+            return E_TYPE;
+        f.sensitive = is_true(value);
+    } else if (!strcasecmp(option, "exact") || !strcasecmp(option, "exclude")) {
+        if (value.type != TYPE_LIST)
+            return E_TYPE;
+        bool exact = !strcasecmp(option, "exact");
+        if (exact)
+            f.has_exact = true;
+        auto &names = exact ? f.exact : f.excluded;
+        for (int i = 1; i <= listlength(value); i++) {
+            Var name = value.v.list[i];
+            if (name.type != TYPE_STR)
+                return E_TYPE;
+            names.push_back(name.v.str);
+        }
+    } else {
+        bool exclude = !strncasecmp(option, "exclude_", 8);
+        auto &pattern = exclude ? f.exclude : f.include;
+        if (exclude)
+            option += 8;
+        const char **field;
+        if (!strcasecmp(option, "prefix"))
+            field = &pattern.prefix;
+        else if (!strcasecmp(option, "suffix"))
+            field = &pattern.suffix;
+        else if (!strcasecmp(option, "contains"))
+            field = &pattern.contains;
+        else
+            return E_INVARG;
+        if (value.type != TYPE_STR)
+            return E_TYPE;
+        *field = value.v.str;
+    }
+    return 0;
+}
+
+static int
+collect_property(void *data, const char *name)
+{
+    auto &f = *static_cast<property_filter *>(data);
+    size_t len = memo_strlen(name);
+    name_less less{f.sensitive};
+    auto compare = f.sensitive ? strncmp : strncasecmp;
+    auto starts = [&](const char *s) { return !compare(name, s, memo_strlen(s)); };
+    auto ends = [&](const char *s) {
+        size_t n = memo_strlen(s);
+        return n <= len && !compare(name + len - n, s, n);
+    };
+    auto contains = [&](const char *s) {
+        size_t n = memo_strlen(s);
+        return n <= len && strindex(name, len, s, n, f.sensitive);
+    };
+
+    /* Exact names supplement the pattern, or stand alone when it is absent. */
+    const auto &p = f.include;
+    bool included = (p.specified() || !f.has_exact)
+                    && (!p.prefix || starts(p.prefix))
+                    && (!p.suffix || ends(p.suffix))
+                    && (!p.contains || contains(p.contains));
+    if (!included && !std::binary_search(f.exact.begin(), f.exact.end(), name, less))
+        return 0;
+
+    const auto &x = f.exclude;
+    if ((x.prefix && starts(x.prefix)) || (x.suffix && ends(x.suffix))
+        || (x.contains && contains(x.contains))
+        || std::binary_search(f.excluded.begin(), f.excluded.end(), name, less))
+        return 0;
+
+    f.matches.push_back(name);
+    return f.limit >= 0 && f.matches.size() >= static_cast<size_t>(f.limit);
+}
+
 static package
 bf_properties(Var arglist, Byte next, void *vdata, Objid progr)
-{   /* (object) */
+{   /* (object [, options]) */
     Var obj = arglist.v.list[1];
-
-    free_var(arglist);
+    enum error e = E_NONE;
+    Var result;
 
     if (!obj.is_object())
-        return make_error_pack(E_TYPE);
+        e = E_TYPE;
     else if (!is_valid(obj))
-        return make_error_pack(E_INVARG);
+        e = E_INVARG;
     else if (!db_object_allows(obj, progr, FLAG_READ))
-        return make_error_pack(E_PERM);
-    else {
+        e = E_PERM;
+    else if (listlength(arglist) == 1 || mapempty(arglist.v.list[2])) {
         struct prop_data d;
         d.r = new_list(db_count_propdefs(obj));
         d.i = 0;
         db_for_all_propdefs(obj, add_to_list, &d);
-
-        return make_var_pack(d.r);
+        result = d.r;
+    } else {
+        property_filter f;
+        e = static_cast<enum error>(mapforeach(arglist.v.list[2], parse_property_option, &f));
+        if (e == E_NONE) {
+            const bool empty_exact_only = f.has_exact && f.exact.empty() && !f.include.specified();
+            if (f.limit != 0 && !empty_exact_only) {
+                name_less less{f.sensitive};
+                std::sort(f.exact.begin(), f.exact.end(), less);
+                std::sort(f.excluded.begin(), f.excluded.end(), less);
+                db_for_all_propdefs(obj, collect_property, &f);
+            }
+            result = new_list(f.matches.size());
+            int i = 0;
+            for (const char *name : f.matches)
+                result.v.list[++i] = str_ref_to_var(name);
+        }
     }
+
+    free_var(arglist);
+    if (e != E_NONE)
+        return make_error_pack(e);
+    return make_var_pack(result);
 }
 
 static package
@@ -332,8 +472,8 @@ bf_is_clear_prop(Var arglist, Byte next, void *vdata, Objid progr)
 void
 register_property(void)
 {
-    (void) register_function("properties", 1, 1, bf_properties,
-                             TYPE_ANY);
+    (void) register_function("properties", 1, 2, bf_properties,
+                             TYPE_ANY, TYPE_MAP);
     (void) register_function("property_info", 2, 2, bf_prop_info,
                              TYPE_ANY, TYPE_STR);
     (void) register_function("set_property_info", 3, 3, bf_set_prop_info,

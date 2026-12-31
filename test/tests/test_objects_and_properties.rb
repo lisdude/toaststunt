@@ -687,6 +687,119 @@ class TestObjectsAndProperties < Test::Unit::TestCase
     end
   end
 
+  def test_that_properties_filters_local_names_in_enumeration_order
+    run_test_as('wizard') do
+      parent = create(:object)
+      add_property(parent, 'Foo_parent_msg', 1, [player, 'r'])
+      o = create(parent)
+      names = %w[Foo_hit_msg foo_miss_MSG foo_hit_count bar_hit_msg other]
+      names.each { |name| add_property(o, name, 1, [player, '']) }
+
+      assert_equal names, properties(o, {})
+      assert_equal names, properties(o, 'prefix' => '', 'suffix' => '', 'contains' => '')
+      assert_equal names[0..1], properties(o, 'prefix' => 'foo', 'suffix' => '_msg')
+      assert_equal names.values_at(0, 2, 3), properties(o, 'contains' => 'HIT')
+      assert_equal names[0], properties(o, 'prefix' => 'foo', 'suffix' => '_msg', 'contains' => 'hi')
+      assert_equal names[0], properties(o, 'prefix' => 'Foo', 'case_sensitive' => true)
+      assert_equal [], properties(o, 'suffix' => 'longer_than_any_property_name')
+      assert_equal [], properties(o, 'contains' => 'longer_than_any_property_name')
+      assert_equal [], properties(o, 'exact' => ['Foo_parent_msg', 'name'])
+      assert_equal [], properties(o, 'exact' => [])
+      assert_equal names[0..2], properties(o, 'exact' => [], 'prefix' => 'foo')
+      assert_equal names.values_at(0, 4), properties(o, 'exact' => ['other', 'FOO_hit_msg', 'OTHER'])
+      assert_equal names[4], properties(o, 'exact' => ['other', 'OTHER'], 'case_sensitive' => 1)
+      assert_equal [], properties(o, 'exact' => ['OTHER'], 'case_sensitive' => 1)
+      assert_equal names, properties(o, 'exclude' => ['OTHER'], 'case_sensitive' => 1)
+      assert_equal names.values_at(0, 1, 4), properties(o, 'prefix' => 'foo', 'suffix' => '_msg',
+                                                      'exact' => ['other', 'Foo_hit_msg'])
+    end
+  end
+
+  def test_that_exclusions_override_exact_matches_and_precede_the_limit
+    run_test_as('programmer') do
+      o = create(:object)
+      names = %w[skip_one two_msg x_middle_y four five six seven]
+      names.each { |name| add_property(o, name, 1, [player, '']) }
+      opts = {'exclude_prefix' => 'SKIP', 'exclude_suffix' => '_msg',
+              'exclude_contains' => 'middle', 'exclude' => ['FOUR'], 'exact' => names}
+      assert_equal names[4..6], properties(o, opts)
+      assert_equal names[4..5], properties(o, opts.merge('limit' => 2))
+      assert_equal names[0], properties(o, opts.merge('case_sensitive' => true, 'limit' => 1))
+      assert_equal [], properties(o, 'limit' => 0)
+      assert_equal [], properties(o, opts.merge('limit' => 0))
+      assert_equal names, properties(o, 'limit' => 100)
+      assert_equal [], properties(o, 'exclude_contains' => '')
+    end
+  end
+
+  def test_that_properties_validates_all_options_even_with_no_results
+    run_test_as('programmer') do
+      o = create(:object)
+      assert_equal E_TYPE, properties(o, 'foo')
+      assert_equal E_TYPE, properties(o, 1 => 'foo')
+      assert_equal E_INVARG, properties(o, 'preifx' => 'foo')
+      assert_equal E_INVARG, properties(o, 'inherited' => 1)
+      assert_equal E_INVARG, properties(o, 'limit' => -1)
+      assert_equal E_TYPE, properties(o, 'exact' => [], 'exclude' => ['foo', 1])
+      %w[prefix suffix contains exclude_prefix exclude_suffix exclude_contains exact exclude limit case_sensitive].each do |key|
+        assert_equal E_TYPE, properties(o, key => 1.5)
+      end
+      %w[exact exclude].each do |key|
+        assert_equal E_TYPE, properties(o, key => ['foo', 1], 'limit' => 0)
+      end
+    end
+  end
+
+  def test_that_filtering_preserves_object_read_permissions
+    SCENARIOS.each do |args|
+      o = nil
+      run_test_as('programmer') do
+        o = create(*args)
+        set(o, 'r', 0)
+        assert_equal [], properties(o, 'prefix' => 'private')
+      end
+      run_test_as('programmer') do
+        assert_equal E_PERM, properties(o, 'limit' => 0)
+        assert_equal E_PERM, properties(o, 'exact' => [])
+        assert_equal E_PERM, properties(o, 'prefix' => 'private')
+      end
+      run_test_as('wizard') do
+        assert_equal [], properties(o, 'prefix' => 'private')
+        recycle(o)
+        assert_equal E_INVARG, properties(o, 'limit' => 0)
+      end
+    end
+  end
+
+  def test_that_filtering_public_objects_does_not_require_property_read_permission
+    o = nil
+    run_test_as('wizard') do
+      o = create(:object)
+      add_property(o, 'private_value', 123, [player, ''])
+      set(o, 'r', 1)
+    end
+    run_test_as('programmer') do
+      assert_equal E_PERM, property_info(o, 'private_value')
+      assert_equal 'private_value', properties(o, 'prefix' => 'private')
+      assert_equal E_PERM, property_info(o, 'private_value')
+    end
+  end
+
+  def test_that_fuzzy_property_filters_agree_with_literal_string_matching
+    run_test_as('programmer') do
+      o = create(:object)
+      with_mutating_binary_string('Prefix_Middle_Suffix') do |g|
+        names = 20.times.map { |i| "#{i}_#{g.next}" }
+        names.each { |name| add_property(o, name, 1, [player, '']) }
+        40.times do
+          needle = g.next[4, 6]
+          expected = names.select { |name| name.downcase.include?(needle.downcase) }
+          assert_equal expected, Array(properties(o, 'contains' => needle))
+        end
+      end
+    end
+  end
+
   def test_that_properties_fails_if_the_object_is_not_valid
     SCENARIOS.each do |args|
       run_test_as('programmer') do
